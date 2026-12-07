@@ -11,10 +11,14 @@ USERS_FILE = BASE_DIR / "data" / "users.json"
 
 
 def load_users(users_path=USERS_FILE):
-    """Load persisted user records from JSON if available."""
+    """Load persisted user records from JSON, seeding from users.example.json if missing."""
     path = Path(users_path)
     if not path.exists():
-        return None
+        example_path = path.with_name("users.example.json")
+        if example_path.exists():
+            path.write_text(example_path.read_text(encoding="utf-8"), encoding="utf-8")
+        else:
+            return None
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
 

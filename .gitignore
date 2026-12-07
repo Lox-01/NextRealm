@@ -168,6 +168,7 @@ node_modules
 assets_compiled
 assets_testreports
 static/manifest.json
+data/users.json
 json-report.json
 junit.xml
 coverage

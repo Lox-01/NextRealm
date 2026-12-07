@@ -7,6 +7,7 @@ from pathlib import Path
 from character import Character
 from monster import Monster
 from socket_events import (
+    load_users,
     on_connect,
     on_new_msg,
     on_offline,
@@ -118,6 +119,18 @@ class TestSocketGameplay(unittest.TestCase):
         )
         self.players = {1: self.player}
         self.monsters = {"wolf": self.monster}
+
+    def test_load_users_seeds_from_example_when_missing(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            example_path = Path(tmpdir) / "users.example.json"
+            users_path = Path(tmpdir) / "users.json"
+            example_path.write_text(
+                json.dumps({"seed": {"id": 0, "hp": 10, "totalhp": 10}}),
+                encoding="utf-8",
+            )
+            loaded = load_users(users_path)
+            self.assertIn("seed", loaded)
+            self.assertTrue(users_path.exists())
 
     def test_connect_and_offline_lifecycle(self):
         with tempfile.TemporaryDirectory() as tmpdir:

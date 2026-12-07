@@ -66,8 +66,16 @@ describe('Minimap', () => {
     expect(() => new Minimap('missing-id')).toThrow('Minimap container "#missing-id" not found.');
   });
 
-  it('renders entities, skips dead ones, and avoids redundant redraws', () => {
-    const minimap = new Minimap('minimap', { size: 200, worldRadius: 50 });
+  it('renders terrain, entities, skips dead ones, and avoids redundant redraws', () => {
+    const minimap = new Minimap('minimap', {
+      size: 200,
+      worldRadius: 50,
+      terrain: [
+        { id: 'plaza', kind: 'courtyard', x: 0, z: 0, width: 10, depth: 10 },
+        { id: 'river', kind: 'water', x: -15, z: 8, width: 8, depth: 20 },
+        { id: 'grove', kind: 'forest', x: 18, z: -12, width: 12, depth: 12 },
+      ],
+    });
 
     const rendered = minimap.render(12.4, -5.2, 0, [
       { id: 'player:2', kind: 'player', x: 20, z: 10, alive: true, selected: false },
@@ -87,6 +95,10 @@ describe('Minimap', () => {
       { id: 'monster:far', kind: 'monster', x: 500, z: 500, alive: true, selected: false },
     ]);
     expect(second).toBe(false);
+
+    // Updating terrain invalidates render cache
+    minimap.setTerrain([{ id: 'plaza', kind: 'courtyard', x: 0, z: 0, width: 12, depth: 12 }]);
+    expect(minimap.render(12.4, -5.2, 0, [])).toBe(true);
   });
 
   it('supports zoom buttons, wheel zoom, and north/rotating mode toggle', () => {

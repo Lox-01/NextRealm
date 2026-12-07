@@ -43,7 +43,9 @@ export function scriptPage() {
     document.body.appendChild(labelRenderer.domElement);
     let player: null | PlayerCube = null;
 
-    const planeGeometry = new THREE.PlaneGeometry(10, 10);
+    const planeWidth = 10;
+    const planeDepth = 10;
+    const planeGeometry = new THREE.PlaneGeometry(planeWidth, planeDepth);
     const planeMaterial = new THREE.MeshBasicMaterial({ color: 0x14213d });
     const plane = new THREE.Mesh(planeGeometry, planeMaterial);
     plane.rotation.x = -Math.PI / 2;
@@ -52,7 +54,20 @@ export function scriptPage() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const minimap = document.getElementById("minimap") ? new Minimap("minimap") : null;
+    const minimap = document.getElementById("minimap")
+        ? new Minimap("minimap", {
+              terrain: [
+                  {
+                      id: "spawn-courtyard",
+                      kind: "courtyard",
+                      x: plane.position.x,
+                      z: plane.position.z,
+                      width: planeWidth,
+                      depth: planeDepth,
+                  },
+              ],
+          })
+        : null;
 
     window.addEventListener("mousemove", (event) => {
         pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
