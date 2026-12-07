@@ -36,26 +36,23 @@ class Monster(Character):
         self.threats = {}
         self.dead_at = None
 
-    def is_in_arange(self, player):
-        return self.arange >= math.sqrt(
-            (self.position["x"] - player.position["x"]) ** 2
-            + (self.position["y"] - player.position["y"]) ** 2
-            + (self.position["z"] - player.position["z"]) ** 2
+    @staticmethod
+    def distance_between(pos_a, pos_b):
+        """Return Euclidean distance between two {x, y, z} position dicts."""
+        return math.sqrt(
+            (pos_a["x"] - pos_b["x"]) ** 2
+            + (pos_a["y"] - pos_b["y"]) ** 2
+            + (pos_a["z"] - pos_b["z"]) ** 2
         )
+
+    def is_in_arange(self, player):
+        return self.arange >= self.distance_between(self.position, player.position)
 
     def is_in_aggrorange(self, player):
-        return self.aggrorange >= math.sqrt(
-            (self.position["x"] - player.position["x"]) ** 2
-            + (self.position["y"] - player.position["y"]) ** 2
-            + (self.position["z"] - player.position["z"]) ** 2
-        )
+        return self.aggrorange >= self.distance_between(self.position, player.position)
 
     def is_in_followrange(self):
-        return self.followrange >= math.sqrt(
-            (self.origin["x"] - self.position["x"]) ** 2
-            + (self.origin["y"] - self.position["y"]) ** 2
-            + (self.origin["z"] - self.position["z"]) ** 2
-        )
+        return self.followrange >= self.distance_between(self.origin, self.position)
 
     def decay_threat(self, player):
         if player.id not in self.threats:
@@ -69,52 +66,38 @@ class Monster(Character):
         if threat[0] <= 0:
             del self.threats[player.id]
 
-    def move_to_origin(self):
-        direction = {
-            axis: self.origin[axis] - self.position[axis] for axis in ["x", "y", "z"]
-        }
-        distance = math.sqrt(sum(direction[axis] ** 2 for axis in direction))
-        if distance > 0:
-            norm = distance
-            for axis, value in direction.items():
-                direction[axis] = value / norm
-                self.position[axis] += direction[axis] * self.speed
-            self.rotation["yr"] = math.atan2(direction["x"], direction["z"])
-            self.rotation["xr"] = math.atan2(
-                direction["y"], math.hypot(direction["x"], direction["z"])
-            )
-            if distance <= self.speed:
-                self.position = self.origin.copy()
-                self.rotation = self.orotation.copy()
-
-    def move_to_player(self, player):
-        direction = {
-            axis: player.position[axis] - self.position[axis]
-            for axis in ["x", "y", "z"]
-        }
-        distance = math.sqrt(sum(direction[axis] ** 2 for axis in direction))
-        if distance > 0:
-            norm = distance
-            for axis, value in direction.items():
-                direction[axis] = value / norm
-                self.position[axis] += direction[axis] * self.speed
-            self.rotation["yr"] = math.atan2(direction["x"], direction["z"])
-            self.rotation["xr"] = math.atan2(
-                direction["y"], math.hypot(direction["x"], direction["z"])
-            )
-            if distance <= self.speed:
-                self.position = player.position.copy()
-                self.rotation = player.rotation.copy()
-
-    def turn_to_player(self, player):
-        direction = {
-            axis: player.position[axis] - self.position[axis]
-            for axis in ["x", "y", "z"]
-        }
+    def _face_direction(self, direction):
         self.rotation["yr"] = math.atan2(direction["x"], direction["z"])
         self.rotation["xr"] = math.atan2(
             direction["y"], math.hypot(direction["x"], direction["z"])
         )
+
+    def _move_towards(self, target_pos, target_rot):
+        direction = {
+            axis: target_pos[axis] - self.position[axis] for axis in ("x", "y", "z")
+        }
+        distance = math.sqrt(sum(value**2 for value in direction.values()))
+        if distance > 0:
+            for axis, value in direction.items():
+                direction[axis] = value / distance
+                self.position[axis] += direction[axis] * self.speed
+            self._face_direction(direction)
+            if distance <= self.speed:
+                self.position = target_pos.copy()
+                self.rotation = target_rot.copy()
+
+    def move_to_origin(self):
+        self._move_towards(self.origin, self.orotation)
+
+    def move_to_player(self, player):
+        self._move_towards(player.position, player.rotation)
+
+    def turn_to_player(self, player):
+        direction = {
+            axis: player.position[axis] - self.position[axis]
+            for axis in ("x", "y", "z")
+        }
+        self._face_direction(direction)
 
     def try_respawn(self, socketio):
         if self.dead_at and round(time.time()) - self.dead_at >= 15:

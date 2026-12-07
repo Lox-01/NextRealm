@@ -56,10 +56,10 @@ class TestMonster(unittest.TestCase):
         self.assertFalse(self.monster.is_in_followrange())
 
     def test_decay_threat(self):
-        self.player.decrease_hp = patch("character.Character.decrease_hp")
         self.monster.threats[self.player.id] = [1.0, time.time() - 3]
         self.monster.decay_threat(self.player)
         self.assertIn(self.player.id, self.monster.threats)
+        self.assertEqual(self.monster.threats[self.player.id][0], 0.8)
 
     def test_decay_threat_removes_elapsed_threat_at_zero(self):
         self.monster.threats[self.player.id] = [0.1, time.time() - 3]
@@ -83,8 +83,10 @@ class TestMonster(unittest.TestCase):
 
     def test_move_to_player(self):
         self.monster.move_to_player(self.player)
-        # self.assertEqual(self.monster.position, self.player.position)
-        # self.assertEqual(self.monster.rotation, self.player.rotation)
+        self.assertGreater(self.monster.position["x"], 0)
+        self.assertGreater(self.monster.position["y"], 0)
+        self.assertGreater(self.monster.position["z"], 0)
+        self.assertNotEqual(self.monster.rotation["yr"], 0)
 
     def test_move_to_player_snaps_near_destination(self):
         self.monster.position = {"x": 9, "y": 10, "z": 10}
@@ -94,6 +96,34 @@ class TestMonster(unittest.TestCase):
     def test_turn_to_player_updates_rotation(self):
         self.monster.turn_to_player(self.player)
         self.assertNotEqual(self.monster.rotation["yr"], 0)
+
+    def test_try_respawn_waits_until_15_seconds(self):
+        class FakeSocket:
+            def __init__(self):
+                self.events = []
+
+            def emit(self, event, data):
+                self.events.append((event, data))
+
+        socket = FakeSocket()
+        self.monster.alive = False
+        self.monster.hp = 0
+        self.monster.position = {"x": 15, "y": 0, "z": 15}
+        self.monster.dead_at = 100
+
+        with patch("monster.time.time", return_value=110):
+            self.monster.try_respawn(socket)
+        self.assertFalse(self.monster.alive)
+        self.assertEqual(socket.events, [])
+
+        with patch("monster.time.time", return_value=115):
+            self.monster.try_respawn(socket)
+        self.assertTrue(self.monster.alive)
+        self.assertEqual(self.monster.hp, self.monster.totalhp)
+        self.assertEqual(self.monster.position, self.monster.origin)
+        self.assertIsNone(self.monster.dead_at)
+        self.assertEqual(len(socket.events), 1)
+        self.assertEqual(socket.events[0][0], "monster_position_update")
 
     def test_to_dict(self):
         result = {

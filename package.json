@@ -7,9 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "watch": "cross-env NODE_ENV=development && npm run build -- --watch --mode development",
+    "watch": "cross-env NODE_ENV=development vite build --watch --mode development",
     "preview": "vite preview",
-    "test:unit": "vitest",
+    "test:unit": "vitest run",
     "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {

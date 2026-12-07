@@ -18,13 +18,7 @@ export function scriptPage() {
     ).value;
     let selected;
     let hovered;
-    const url = window.location.href;
-    const socket = io(
-        url.includes("localhost:6052") || url.includes("127.0.0.1:6052")
-            ? "http://localhost:6052"
-            : "http://45.90.12.32:6052",
-        { query: { player_id: my_id } }
-    );
+    const socket = io({ query: { player_id: my_id } });
     const scene = new THREE.Scene();
     globalThis.scene = scene;
     const ambientLight = new THREE.AmbientLight(0xffffff, 3);
@@ -44,6 +38,7 @@ export function scriptPage() {
     labelRenderer.domElement.style.position = "absolute";
     labelRenderer.domElement.style.top = "0px";
     labelRenderer.domElement.style.zIndex = "101";
+    labelRenderer.domElement.style.pointerEvents = "none";
     document.body.appendChild(labelRenderer.domElement);
     let player: null | PlayerCube = null;
 
@@ -105,6 +100,16 @@ export function scriptPage() {
         }
     });
 
+    function spawnDamageNumber(target: PlayerCube | MonsterCube, amount: number): void {
+        if (amount <= 0 || !target.cube) return;
+        const damageNumber = new DamageNumber(scene, target, amount);
+        const intervalId = window.setInterval(() => {
+            if (!damageNumber.update()) {
+                window.clearInterval(intervalId);
+            }
+        }, 250);
+    }
+
     socket.on("render_players", (players: { [id: number]: SocketPlayer }) => {
         for (const [id, data] of Object.entries(players)) {
             if (!playersCubes[id]) {
@@ -117,19 +122,11 @@ export function scriptPage() {
                     data.totalhp,
                     data.modelpath
                 );
-                scene.add(playersCubes[id].cube);
             } else {
                 playersCubes[id].updatePosition(data.pos);
                 playersCubes[id].updateRotation(data.rot);
-                if (data.hp != playersCubes[id].hp) {
-                    const damageNumber = new DamageNumber(
-                        scene,
-                        playersCubes[id],
-                        playersCubes[id].hp - data.hp
-                    );
-                    setInterval(() => {
-                        damageNumber.update();
-                    }, 250);
+                if (data.hp < playersCubes[id].hp) {
+                    spawnDamageNumber(playersCubes[id], playersCubes[id].hp - data.hp);
                 }
                 playersCubes[id].updateHp(data.hp);
             }
@@ -142,18 +139,10 @@ export function scriptPage() {
         for (const [id, cube] of Object.entries(playersCubes)) {
             if (!players[id]) {
                 cube.cleanup();
-                scene.remove(cube.cube);
-                if (cube.cube.geometry) {
-                    cube.cube.geometry.dispose();
+                if (cube.cube) {
+                    scene.remove(cube.cube);
                 }
-                if (Array.isArray(cube.cube.material)) {
-                    cube.cube.material.forEach((material) => material.dispose());
-                } else if (cube.cube.material) {
-                    cube.cube.material.dispose();
-                }
-                if (playersCubes[id]) {
-                    delete playersCubes[id];
-                }
+                delete playersCubes[id];
             }
         }
     });
@@ -170,12 +159,12 @@ export function scriptPage() {
     socket.on("player_dead", (player) => {
         if (playersCubes[player.id]) {
             playersCubes[player.id].handleDeath();
+            if (player.id == my_id) {
+                playersCubes[player.id].showDeathMessage(socket);
+            }
         }
         if (selected && selected.id == player.id) {
             selected = null;
-        }
-        if (player.id == my_id) {
-            playersCubes[player.id].showDeathMessage(socket);
         }
     });
 
@@ -208,15 +197,8 @@ export function scriptPage() {
             } else {
                 if (monstersCubes[id].isalive) {
                     monstersCubes[id].startLerp(data.pos, data.rot);
-                    if (data.hp != monstersCubes[id].hp) {
-                        const damageNumber = new DamageNumber(
-                            scene,
-                            monstersCubes[id],
-                            monstersCubes[id].hp - data.hp
-                        );
-                        setInterval(() => {
-                            damageNumber.update();
-                        }, 250);
+                    if (data.hp < monstersCubes[id].hp) {
+                        spawnDamageNumber(monstersCubes[id], monstersCubes[id].hp - data.hp);
                     }
                     monstersCubes[id].updateHp(data.hp);
                 }
@@ -231,12 +213,26 @@ export function scriptPage() {
     }
 
     function formatMessage(vals, p) {
+        const sanitizedMessage = escapeHTML(vals[0]);
+        const sanitizedSender = escapeHTML(vals[1]);
         if (!p) {
-            const sanitizedMessage = escapeHTML(vals[0]);
-            return `<p class='name'>${vals[1]}</p><div class='message'><p class='text'>${sanitizedMessage}</p></div>`;
+            return `<p class='name'>${sanitizedSender}</p><div class='message'><p class='text'>${sanitizedMessage}</p></div>`;
         } else {
-            const sanitizedMessage = escapeHTML(vals[0]);
-            return `<p class='name'>(PRIVATE) ${vals[1]} -> ${vals[2]}</p><div class='message'><p class='text'>${sanitizedMessage}</p></div>`;
+            const sanitizedRecipient = escapeHTML(vals[2]);
+            return `<p class='name'>(PRIVATE) ${sanitizedSender} -> ${sanitizedRecipient}</p><div class='message'><p class='text'>${sanitizedMessage}</p></div>`;
+        }
+    }
+
+    function appendChatElement(messageElement: HTMLElement): void {
+        if (!chatobj) return;
+        const isAtBottom =
+            Math.abs(chatobj.scrollHeight - chatobj.scrollTop - chatobj.clientHeight) < 1;
+        chatobj.appendChild(messageElement);
+        if (isAtBottom) {
+            chatobj.scrollTop = chatobj.scrollHeight;
+        }
+        while (chatobj.childElementCount > 60 && chatobj.firstChild) {
+            chatobj.firstChild.remove();
         }
     }
 
@@ -244,24 +240,7 @@ export function scriptPage() {
         const messageElement = document.createElement("div");
         messageElement.innerHTML = formatMessage(vals, false);
         messageElement.classList.add("message-container");
-        if (chatobj) {
-            const isAtBottom =
-                Math.abs(
-                    chatobj.scrollHeight - chatobj.scrollTop - chatobj.clientHeight
-                ) < 1;
-            chatobj.appendChild(messageElement);
-            if (isAtBottom) {
-                chatobj.scrollTop = chatobj.scrollHeight;
-            }
-            if (chatobj.childElementCount > 60) {
-                const excessMessages = chatobj.childElementCount - 60;
-                for (let i = 0; i < excessMessages; i++) {
-                    if (chatobj.firstChild) {
-                        chatobj.firstChild.remove();
-                    }
-                }
-            }
-        }
+        appendChatElement(messageElement);
     });
 
     socket.on("private_msg", (vals) => {
@@ -269,21 +248,7 @@ export function scriptPage() {
             const messageElement = document.createElement("div");
             messageElement.innerHTML = formatMessage(vals, true);
             messageElement.classList.add("message-container");
-            if (chatobj) {
-                chatobj.appendChild(messageElement);
-                const isAtBottom =
-                    chatobj.scrollHeight - chatobj.scrollTop === chatobj.clientHeight;
-                if (isAtBottom) {
-                    chatobj.scrollTop = chatobj.scrollHeight;
-                }
-                if (chatobj.childElementCount > 60) {
-                    while (chatobj.childElementCount > 60) {
-                        if (chatobj.firstChild) {
-                            chatobj.firstChild.remove();
-                        }
-                    }
-                }
-            }
+            appendChatElement(messageElement);
         }
     });
 
@@ -292,21 +257,7 @@ export function scriptPage() {
             const messageElement = document.createElement("div");
             messageElement.textContent =
                 'The format for a private message is: "/pm target_id message". Please try again.';
-            if (chatobj) {
-                chatobj.appendChild(messageElement);
-                const isAtBottom =
-                    chatobj.scrollHeight - chatobj.scrollTop === chatobj.clientHeight;
-                if (isAtBottom) {
-                    chatobj.scrollTop = chatobj.scrollHeight;
-                }
-                if (chatobj.childElementCount > 60) {
-                    while (chatobj.childElementCount > 60) {
-                        if (chatobj.firstChild) {
-                            chatobj.firstChild.remove();
-                        }
-                    }
-                }
-            }
+            appendChatElement(messageElement);
         }
     });
     let spellconversion = {
@@ -336,19 +287,14 @@ export function scriptPage() {
     socket.on("spell_ready", (info) => {
         if (info[0] == my_id) {
             spellcools[`${info[1]}`] = true;
-            const spellElement = document.getElementById("spellone");
-            if (spellElement && Array.from(spellElement.classList).includes("dark")) {
-                const spellElement = document.getElementById(
-                    `spell${spellconversion[`${info[1]}`]}`
-                );
-                if (spellElement) {
-                    spellElement.classList.remove("dark");
-                }
-            }
+            const spellElement = document.getElementById(
+                `spell${spellconversion[`${info[1]}`]}`
+            );
+            spellElement?.classList.remove("dark");
         }
     });
 
-    window.addEventListener("beforeunload", function (e) {
+    window.addEventListener("beforeunload", function (_e) {
         socket.emit("offline", [my_id, localStorage.getItem("client_id")]);
     });
     let pressed: string[] = [];
@@ -356,7 +302,7 @@ export function scriptPage() {
     function animate() {
         requestAnimationFrame(animate);
         if (player && player.cube) {
-            if (!chatopen) {
+            if (!chatopen && pressed.length > 0) {
                 socket.emit("player_keys", { id: my_id, keys: pressed });
             }
             camera.position.x =
@@ -365,20 +311,23 @@ export function scriptPage() {
                 player.cube.position.z - Math.cos(player.cube.rotation.y) * 4;
             camera.position.y = player.cube.position.y + 1.7;
             camera.lookAt(player.cube.position);
-            if (Object.keys(playersCubes).length > 0) {
-                for (const oplayer of Object.values(playersCubes)) {
+            for (const oplayer of Object.values(playersCubes)) {
+                if (oplayer.cube) {
                     oplayer.updateLabel(tri(player.cube.position, oplayer.cube.position));
                 }
             }
-            if (Object.keys(monstersCubes).length > 0 && monstersCubes != null) {
+            if (monstersCubes != null) {
                 for (const omonster of Object.values(monstersCubes)) {
-                    if (omonster.isalive) {
-                        if (player.cube && omonster.cube) {
-                            omonster.updateLabel(
-                                tri(player.cube.position, omonster.cube.position)
-                            );
-                        }
-                        if (omonster.lerpStart && omonster.lerpTarget) {
+                    if (omonster.isalive && omonster.cube) {
+                        omonster.updateLabel(
+                            tri(player.cube.position, omonster.cube.position)
+                        );
+                        if (
+                            omonster.lerpStart &&
+                            omonster.lerpTarget &&
+                            omonster.lerpStartTime !== undefined &&
+                            omonster.lerpDuration !== undefined
+                        ) {
                             const now = performance.now();
                             const t = Math.min(
                                 1,
@@ -405,21 +354,9 @@ export function scriptPage() {
         labelRenderer.render(scene, camera);
     }
 
-    let repeatInterval;
-
     window.addEventListener("keydown", (event) => {
-        if (!pressed.includes(event.key)) {
+        if (!chatopen && !pressed.includes(event.key)) {
             pressed.push(event.key);
-        }
-        if (chatopen && event.key.length === 1) {
-            if (!repeatInterval) {
-                repeatInterval = setInterval(() => {
-                    if (enterInput) {
-                        (enterInput as HTMLInputElement).value += event.key;
-                        enterInput.focus();
-                    }
-                }, 200);
-            }
         }
     });
 
@@ -428,10 +365,6 @@ export function scriptPage() {
     let chatopen = false;
     window.addEventListener("keyup", (event) => {
         pressed = pressed.filter((key) => key !== event.key);
-        if (event.key.length === 1 && chatopen) {
-            clearInterval(repeatInterval);
-            repeatInterval = null;
-        }
         if (event.key === "Enter") {
             if (chatopen) {
                 sendMessage();
@@ -443,8 +376,6 @@ export function scriptPage() {
                 if (chatobj) {
                     chatobj.style.opacity = "0.5";
                 }
-                clearInterval(repeatInterval);
-                repeatInterval = null;
             } else {
                 chatopen = true;
                 if (enterInput) {
@@ -456,33 +387,12 @@ export function scriptPage() {
                     chatobj.style.opacity = "1";
                 }
             }
-        } else if (chatopen) {
-            if (event.key === "Backspace") {
-                if (enterInput) {
-                    (enterInput as HTMLInputElement).value = (
-                        enterInput as HTMLInputElement
-                    ).value.slice(0, -1);
-                }
-            }
         }
         if (event.key === "1" && !chatopen) {
-            if (spellcools["1"] == true) {
-                if (selected) {
-                    if (selected.id != my_id) {
-                        socket.emit("player_hit", [selected.id, my_id, selected.type]);
-                        spellcools["1"] = false;
-                        const spellOneElement = document.getElementById("spellone");
-                        if (
-                            spellOneElement &&
-                            !Array.from(spellOneElement.classList).includes("dark")
-                        ) {
-                            const spellOneElement = document.getElementById("spellone");
-                            if (spellOneElement) {
-                                spellOneElement.classList.add("dark");
-                            }
-                        }
-                    }
-                }
+            if (spellcools["1"] == true && selected && selected.id != my_id) {
+                socket.emit("player_hit", [selected.id, my_id, selected.type]);
+                spellcools["1"] = false;
+                document.getElementById("spellone")?.classList.add("dark");
             }
         }
     });
@@ -508,8 +418,6 @@ export function scriptPage() {
                 if (chatobj) {
                     chatobj.style.opacity = "0.5";
                 }
-                clearInterval(repeatInterval);
-                repeatInterval = null;
             }
         }
     });

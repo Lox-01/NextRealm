@@ -17,23 +17,35 @@ export class DamageNumber {
         this.element.style.position = 'absolute';
         this.element.style.top = '0px';
         this.element.style.left = '0px';
-        this.element.style.fontSize = `${1 / (1 + 0.07 * tri(playersCubes[my_id].cube.position, player.cube.position)) * 30}px`;
+        const selfCube = globalThis.playersCubes?.[globalThis.my_id]?.cube;
+        const fontSize = selfCube && player?.cube
+            ? 1 / (1 + 0.07 * tri(selfCube.position, player.cube.position)) * 30
+            : 24;
+        this.element.style.fontSize = `${fontSize}px`;
         this.element.style.color = 'red';
         this.element.style.fontWeight = 'bold';
         this.element.style.opacity = damage < 0 ? '0' : '1';
         this.css2dObject = new CSS2DObject(this.element);
-        this.css2dObject.position.copy(player.cube.position);
+        if (player?.cube) {
+            this.css2dObject.position.copy(player.cube.position);
+        }
         this.css2dObject.position.y += 1;
         this.scene.add(this.css2dObject);
     }
-    update() {
+
+    update(): boolean {
         if (parseFloat(this.element.style.opacity) > 0) {
             this.element.style.opacity = (parseFloat(this.element.style.opacity) - 0.05).toString();
         }
-        this.css2dObject.position.copy(this.player.cube.position);
+        if (this.player?.cube) {
+            this.css2dObject.position.copy(this.player.cube.position);
+        }
         this.css2dObject.position.y += 2 - parseFloat(this.element.style.opacity);
         if (parseFloat(this.element.style.opacity) <= 0.5) {
             this.scene.remove(this.css2dObject);
+            this.element.remove();
+            return false;
         }
+        return true;
     }
 }

@@ -10,26 +10,25 @@ export function signscriptPage(): void {
 
     const client_id = getClientId();
 
-    document.querySelectorAll("#client_id").forEach((element) => {
+    document.querySelectorAll('input[name="client_id"], #client_id').forEach((element) => {
         if (element instanceof HTMLInputElement) {
             element.value = client_id;
         }
     });
 
-    const signup = document.getElementById("username_signup") as HTMLInputElement | null;
-    const login = document.getElementById("username_login") as HTMLInputElement | null;
-
-    const submit = (path: '/signup' | '/login', input: HTMLInputElement) => {
-        const username = input.value.trim();
-        if (!username) return;
-        const body = new URLSearchParams({ username, client_id });
-        fetch(path, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: body.toString()
-        }).catch((error) => console.error('Error:', error));
+    const attachFormValidation = (inputId: string) => {
+        const input = document.getElementById(inputId) as HTMLInputElement | null;
+        const form = input?.closest('form');
+        if (!input || !form) return;
+        form.addEventListener('submit', (event) => {
+            const trimmed = input.value.trim();
+            input.value = trimmed;
+            if (!trimmed) {
+                event.preventDefault();
+            }
+        });
     };
 
-    signup?.addEventListener("click", () => submit('/signup', signup));
-    login?.addEventListener("click", () => submit('/login', login));
+    attachFormValidation('username_signup');
+    attachFormValidation('username_login');
 }

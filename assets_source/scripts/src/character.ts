@@ -25,6 +25,9 @@ export abstract class CharacterCube {
     hpbar: CSS2DObject | null;
     isalive: boolean;
     modelpath: string;
+    ready: Promise<void>;
+    private pendingPosition: Position | null;
+    private pendingRotation: Rotation | null;
 
     constructor(
         type: string,
@@ -44,7 +47,9 @@ export abstract class CharacterCube {
         this.hpbar = null;
         this.modelpath = modelpath;
         this.isalive = hp > 0;
-        this.initCharacter(modelpath);
+        this.pendingPosition = null;
+        this.pendingRotation = null;
+        this.ready = this.initCharacter(modelpath);
     }
 
     private async initCharacter(modelpath: string): Promise<void> {
@@ -57,7 +62,13 @@ export abstract class CharacterCube {
             this.cube.position.x += (this.cube.position.x - center.x);
             this.cube.position.y += (this.cube.position.y - center.y);
             this.cube.position.z += (this.cube.position.z - center.z);
-            globalThis.scene.add(this.cube);
+            if (this.pendingPosition) {
+                this.cube.position.set(this.pendingPosition.x, this.pendingPosition.y, this.pendingPosition.z);
+            }
+            if (this.pendingRotation) {
+                this.cube.rotation.set(this.pendingRotation.xr, this.pendingRotation.yr, this.pendingRotation.zr);
+            }
+            globalThis.scene?.add(this.cube);
             this.label = this.createLabel();
             this.hpbar = this.createHpBar();
         } catch (error) {
@@ -67,8 +78,7 @@ export abstract class CharacterCube {
 
     async loadModel(modelPath: string): Promise<THREE.Group> {
         const loader = new GLTFLoader();
-        const baseUrl = window.location.origin;
-        const fullPath = `${baseUrl}/${modelPath}`;
+        const fullPath = new URL(modelPath, window.location.origin).toString();
         return new Promise((resolve, reject) => {
             loader.load(
                 fullPath,
@@ -120,12 +130,14 @@ export abstract class CharacterCube {
     }
 
     updatePosition(position: Position): void {
+        this.pendingPosition = { ...position };
         if (this.cube) {
             this.cube.position.set(position.x, position.y, position.z);
         }
     }
 
     updateRotation(rotation: Rotation): void {
+        this.pendingRotation = { ...rotation };
         if (this.cube) {
             this.cube.rotation.set(rotation.xr, rotation.yr, rotation.zr);
         }
@@ -186,15 +198,32 @@ export abstract class CharacterCube {
     }
 
     cleanup(): void {
-        if (this.cube && this.label && this.hpbar) {
-            if (this.label && this.label?.element && this.label?.element.parentNode) {
-                this.label?.element.parentNode.removeChild(this.label?.element);
+        if (this.label?.element?.parentNode) {
+            this.label.element.parentNode.removeChild(this.label.element);
+        }
+        if (this.hpbar?.element?.parentNode) {
+            this.hpbar.element.parentNode.removeChild(this.hpbar.element);
+        }
+        if (this.cube) {
+            if (this.label) {
+                this.cube.remove(this.label);
             }
-            if (this.hpbar && this.hpbar?.element && this.hpbar?.element.parentNode) {
-                this.hpbar?.element.parentNode.removeChild(this.hpbar?.element);
+            if (this.hpbar) {
+                this.cube.remove(this.hpbar);
             }
-            this.cube.remove(this.label);
-            this.cube.remove(this.hpbar);
+            if (typeof this.cube.traverse === "function") {
+                this.cube.traverse((child: any) => {
+                    if (child.geometry?.dispose) {
+                        child.geometry.dispose();
+                    }
+                    if (Array.isArray(child.material)) {
+                        child.material.forEach((material: any) => material?.dispose?.());
+                    } else if (child.material?.dispose) {
+                        child.material.dispose();
+                    }
+                });
+            }
+            this.cube.parent?.remove(this.cube);
         }
     }
 }

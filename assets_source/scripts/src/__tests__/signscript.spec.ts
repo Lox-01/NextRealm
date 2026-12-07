@@ -1,80 +1,65 @@
 import { signscriptPage } from '../signscript';
 
 describe('signscriptPage', () => {
-
   const clientId = 'client-njlxmlu92zo';
+
   beforeEach(() => {
-    // Set up the DOM structure needed for testing
+    vi.restoreAllMocks();
     document.body.innerHTML = `
-      <input id="client_id" />
-      <input id="username_signup" />
-      <input id="username_login" />
+      <form action="/signup" method="POST">
+        <input type="text" name="username" id="username_signup" />
+        <input type="hidden" name="client_id" id="client_id_signup" />
+        <button type="submit">Sign Up</button>
+      </form>
+      <form action="/login" method="POST">
+        <input type="text" name="username" id="username_login" />
+        <input type="hidden" name="client_id" id="client_id_login" />
+        <button type="submit">Login</button>
+      </form>
     `;
-
-    // Mock localStorage
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation((key) => {
-      if (key === 'client_id') return null; // Simulate no existing client_id
-      return null;
-    });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { });
-
-    // Mock fetch
-    global.fetch = vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({}),
-      } as Response),
-    ) as unknown as typeof fetch;
   });
 
   it('generates a client_id if not already present in localStorage', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null);
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {});
+
     signscriptPage();
 
-    // Expect setItem to have been called to store the generated client_id
-    expect(localStorage.setItem).toHaveBeenCalledWith(
+    expect(setItemSpy).toHaveBeenCalledWith(
       'client_id',
       expect.stringMatching(/^client-[a-z0-9]{11}$/),
     );
   });
 
-  it('sets the client_id value in all inputs with id #client_id', () => {
+  it('sets the client_id value in all client_id inputs', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(clientId);
+
     signscriptPage();
 
-    const clientIdInput = document.getElementById('client_id') as HTMLInputElement;
-    expect(clientIdInput.value).toMatch(/^client-[a-z0-9]{11}$/);
+    const signupCid = document.getElementById('client_id_signup') as HTMLInputElement;
+    const loginCid = document.getElementById('client_id_login') as HTMLInputElement;
+    expect(signupCid.value).toBe(clientId);
+    expect(loginCid.value).toBe(clientId);
   });
 
-  it('adds event listener to the signup button', () => {
-    const signup = document.getElementById('username_signup') as HTMLInputElement;
-    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(clientId); // Mock client_id
+  it('prevents empty username submissions and trims non-empty usernames', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(clientId);
     signscriptPage();
 
-    signup.value = 'test_user';
-    signup.click(); // Simulate a click
+    const signupInput = document.getElementById('username_signup') as HTMLInputElement;
+    const signupForm = signupInput.closest('form')!;
 
-    expect(global.fetch).toHaveBeenCalledWith('/signup', expect.objectContaining({
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: `username=test_user&client_id=${clientId}`,
-    }));
-  });
+    signupInput.value = '   ';
+    const emptyEvent = new Event('submit', { cancelable: true });
+    signupForm.dispatchEvent(emptyEvent);
+    expect(emptyEvent.defaultPrevented).toBe(true);
 
-  it('adds event listener to the login button', () => {
-    const login = document.getElementById('username_login') as HTMLInputElement;
-    vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(clientId); // Mock client_id
-    signscriptPage();
-
-    login.value = 'test_user_login';
-    login.click(); // Simulate a click
-
-    expect(global.fetch).toHaveBeenCalledWith('/login', expect.objectContaining({
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      body: `username=test_user_login&client_id=${clientId}`,
-    }));
+    const loginInput = document.getElementById('username_login') as HTMLInputElement;
+    const loginForm = loginInput.closest('form')!;
+    loginInput.value = '  alice  ';
+    const validEvent = new Event('submit', { cancelable: true });
+    loginForm.dispatchEvent(validEvent);
+    expect(validEvent.defaultPrevented).toBe(false);
+    expect(loginInput.value).toBe('alice');
   });
 });

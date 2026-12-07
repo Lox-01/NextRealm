@@ -30,7 +30,7 @@ if is_production:
             manifest = json.load(content)
     except OSError as exception:
         raise OSError(
-            f"Manifest file not found at {manifest_path}. Run `npm run build`."
+            f"Manifest file not found at {manifest_path}. Run `yarn run build`."
         ) from exception
 
 
