@@ -5,9 +5,31 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from character import Character
+from monster import Monster
 
 BASE_DIR = Path(__file__).resolve().parent
 USERS_FILE = BASE_DIR / "data" / "users.json"
+ABILITIES_FILE = BASE_DIR / "data" / "abilities.json"
+
+
+def load_abilities(abilities_path=ABILITIES_FILE):
+    """Load ability definitions from JSON."""
+    path = Path(abilities_path)
+    if not path.exists():
+        return {
+            "1": {
+                "name": "Basic Strike",
+                "type": "damage",
+                "power": 2,
+                "threat": 2,
+                "range": 6,
+                "cooldown": 2,
+                "requires_target": True,
+                "allow_self": False,
+            }
+        }
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def load_users(users_path=USERS_FILE):
@@ -175,9 +197,24 @@ def on_debug(data):
     print(data)
 
 
+def _emit_entity_state(socketio, entity_type, entity_dict):
+    event_name = "render_players" if entity_type == "player" else "render_monsters"
+    socketio.emit(
+        event_name,
+        {eid: entity.to_dict() for eid, entity in entity_dict.items()},
+    )
+
+
+def _schedule_spell_ready(socketio, caster, spell_id, cooldown_seconds):
+    def send_spell_ready():
+        socketio.emit("spell_ready", [caster.id, spell_id])
+
+    socketio.start_background_task(
+        lambda: (time.sleep(cooldown_seconds), send_spell_ready())
+    )
+
+
 def process_hit(hit, hitter, socketio, entity_type, entity_dict):
-    spell_id = "1"
-    spell_cooldown = 2
     if not (hitter.alive and hit.alive):
         return
     d = datetime.now()
@@ -195,16 +232,7 @@ def process_hit(hit, hitter, socketio, entity_type, entity_dict):
         was_alive = hit.alive
         hit.decrease_hp(damage)
         hitter.last_hit = d
-        if entity_type == "player":
-            socketio.emit(
-                "render_players",
-                {pid: player.to_dict() for pid, player in entity_dict.items()},
-            )
-        else:
-            socketio.emit(
-                "render_monsters",
-                {pid: monster.to_dict() for pid, monster in entity_dict.items()},
-            )
+        _emit_entity_state(socketio, entity_type, entity_dict)
         if was_alive and not hit.alive:
             if entity_type == "player":
                 socketio.emit("player_dead", hit.to_dict())
@@ -213,34 +241,131 @@ def process_hit(hit, hitter, socketio, entity_type, entity_dict):
                 socketio.emit("monster_dead", hit.to_dict())
 
         if not hasattr(hitter, "attack"):
-            def send_spell_ready():
-                socketio.emit("spell_ready", [hitter.id, spell_id])
+            _schedule_spell_ready(socketio, hitter, "1", 2)
 
-            socketio.start_background_task(
-                lambda: (time.sleep(spell_cooldown), send_spell_ready())
-            )
+
+def _cast_player_ability(
+    caster, target, target_type, target_dict, socketio, spell_id, ability
+):
+    if not caster.alive:
+        return
+    now = datetime.now()
+    cooldown = float(ability.get("cooldown", 2))
+    last_used = caster.spell_last_used.get(spell_id)
+    if last_used and now - last_used < timedelta(seconds=cooldown):
+        socketio.emit(
+            "ability_failed",
+            {"spell_id": spell_id, "reason": "on_cooldown"},
+            to=caster.name,
+        )
+        return
+
+    if target is None or not target.alive:
+        socketio.emit(
+            "ability_failed",
+            {"spell_id": spell_id, "reason": "invalid_target"},
+            to=caster.name,
+        )
+        return
+
+    max_range = float(ability.get("range", 6))
+    if Monster.distance_between(caster.position, target.position) > max_range:
+        socketio.emit(
+            "ability_failed",
+            {"spell_id": spell_id, "reason": "out_of_range"},
+            to=caster.name,
+        )
+        return
+
+    power = int(ability.get("power", 2))
+    caster.spell_last_used[spell_id] = now
+    caster.last_hit = now
+
+    if ability.get("type") == "heal":
+        target.heal(power)
+        _emit_entity_state(socketio, "player", target_dict)
+    else:
+        if target_type == "monster":
+            threat_gain = int(ability.get("threat", power))
+            existing_threat = target.threats.get(caster.id, [0, 0])[0]
+            target.threats[caster.id] = [existing_threat + threat_gain, time.time()]
+        was_alive = target.alive
+        target.decrease_hp(power)
+        _emit_entity_state(socketio, target_type, target_dict)
+        if was_alive and not target.alive:
+            if target_type == "player":
+                socketio.emit("player_dead", target.to_dict())
+            else:
+                target.dead_at = round(time.time())
+                socketio.emit("monster_dead", target.to_dict())
+
+    _schedule_spell_ready(socketio, caster, spell_id, cooldown)
 
 
 def on_player_hit(
-    hittertype, player_id, players, socketio, hitter_id, monsters, targettype
+    hittertype,
+    player_id,
+    players,
+    socketio,
+    hitter_id,
+    monsters,
+    targettype,
+    spell_id="1",
+    abilities=None,
 ):
     if hittertype == "player":
-        if targettype == "player":
-            if int(player_id) in players and int(hitter_id) in players:
-                hit = players[int(player_id)]
-                hitter = players[int(hitter_id)]
-                process_hit(hit, hitter, socketio, "player", players)
-        elif (
-            targettype == "monster"
-            and str(player_id) in monsters
-            and int(hitter_id) in players
-        ):
-            hit = monsters[str(player_id)]
-            hitter = players[int(hitter_id)]
-            hitter_pid = int(hitter_id)
-            existing_threat = hit.threats.get(hitter_pid, [0, 0])[0]
-            hit.threats[hitter_pid] = [existing_threat + 2, time.time()]
-            process_hit(hit, hitter, socketio, "monster", monsters)
+        try:
+            caster_pid = int(hitter_id)
+        except (TypeError, ValueError):
+            return
+        if caster_pid not in players:
+            return
+        caster = players[caster_pid]
+        ability_map = abilities if abilities is not None else load_abilities()
+        spell_key = str(spell_id)
+        ability = ability_map.get(spell_key)
+        if not ability:
+            socketio.emit(
+                "ability_failed",
+                {"spell_id": spell_key, "reason": "unknown_ability"},
+                to=caster.name,
+            )
+            return
+
+        if ability.get("type") == "heal":
+            target_player = None
+            if targettype == "player" and player_id is not None:
+                try:
+                    target_player = players.get(int(player_id))
+                except (TypeError, ValueError):
+                    target_player = None
+            if target_player is None and ability.get("allow_self"):
+                target_player = caster
+            _cast_player_ability(
+                caster, target_player, "player", players, socketio, spell_key, ability
+            )
+            return
+
+        if targettype == "player" and player_id is not None:
+            try:
+                target_pid = int(player_id)
+            except (TypeError, ValueError):
+                target_pid = None
+            target = players.get(target_pid) if target_pid is not None else None
+            if target is caster:
+                target = None
+            _cast_player_ability(
+                caster, target, "player", players, socketio, spell_key, ability
+            )
+        elif targettype == "monster" and player_id is not None:
+            target = monsters.get(str(player_id))
+            _cast_player_ability(
+                caster, target, "monster", monsters, socketio, spell_key, ability
+            )
+        else:
+            _cast_player_ability(
+                caster, None, "monster", monsters, socketio, spell_key, ability
+            )
     else:
         if int(player_id) in players and str(hitter_id) in monsters:
             hit = players[int(player_id)]
@@ -257,6 +382,7 @@ def on_respawn(players, id, socketio):
         player.hp = player.totalhp
         player.alive = True
         player.last_hit = None
+        player.spell_last_used.clear()
         socketio.emit(
             "render_players", {p_id: p.to_dict() for p_id, p in players.items()}
         )

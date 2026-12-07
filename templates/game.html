@@ -19,8 +19,41 @@
     <div id="chat"></div>
     <input type="text" id="chatInput" />
     <div id="ui">
+        <div id="target-frame" class="nodisp" role="status" aria-live="polite">
+            <div class="target-header">
+                <span id="target-name"></span>
+                <span id="target-type"></span>
+                <button type="button" id="target-clear" aria-label="Clear target">×</button>
+            </div>
+            <div class="target-hp-bar">
+                <div id="target-hp-fill"></div>
+            </div>
+            <div id="target-hp-text"></div>
+        </div>
+        <div id="hud-feedback" class="nodisp" role="status" aria-live="polite"></div>
         <div id="minimap"></div>
-        <img id="spellone" src="/static/catpic.png">
+        <div id="hotbar" role="toolbar" aria-label="Abilities">
+            <button type="button" id="spellone" class="hotbar-slot" data-spell="1" title="Basic Strike (Range 6)">
+                <img src="/static/catpic.png" alt="Basic Strike">
+                <span class="slot-key">1</span>
+                <span class="slot-name">Strike</span>
+            </button>
+            <button type="button" id="spelltwo" class="hotbar-slot" data-spell="2" title="Arcane Bolt (Range 18)">
+                <span class="slot-key">2</span>
+                <span class="slot-icon">✦</span>
+                <span class="slot-name">Bolt</span>
+            </button>
+            <button type="button" id="spellthree" class="hotbar-slot" data-spell="3" title="Mend (Heal 4 HP)">
+                <span class="slot-key">3</span>
+                <span class="slot-icon">✚</span>
+                <span class="slot-name">Mend</span>
+            </button>
+            <button type="button" id="spellfour" class="hotbar-slot" data-spell="4" title="Provoke (High Threat)">
+                <span class="slot-key">4</span>
+                <span class="slot-icon">⚔</span>
+                <span class="slot-name">Provoke</span>
+            </button>
+        </div>
     </div>
     <script type="module" src="{{ asset('scripts/app.ts') }}"></script>
 </body>

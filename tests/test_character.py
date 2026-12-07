@@ -54,6 +54,20 @@ class TestCharacter(unittest.TestCase):
         character = Character("dead", {"x": 0, "y": 0, "z": 0}, {"xr": 0, "yr": 0, "zr": 0}, 0, 100, "Dead", "model.glb")
         self.assertFalse(character.alive)
 
+    def test_heal_restores_up_to_totalhp(self):
+        self.character.heal(20)
+        self.assertEqual(self.character.hp, 120)
+        self.character.heal(100)
+        self.assertEqual(self.character.hp, 150)
+
+    def test_heal_ignores_dead_and_rejects_negative(self):
+        with self.assertRaises(ValueError):
+            self.character.heal(-5)
+        self.character.decrease_hp(150)
+        self.character.heal(20)
+        self.assertEqual(self.character.hp, 0)
+        self.assertFalse(self.character.alive)
+
     def test_to_dict(self):
         """Test converting the character to a dictionary."""
         character_dict = self.character.to_dict()

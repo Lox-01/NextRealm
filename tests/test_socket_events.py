@@ -213,7 +213,7 @@ class TestSocketGameplay(unittest.TestCase):
         self.assertEqual(self.monster.hp, 2)
 
         # Expire cooldown and deliver lethal hit
-        self.player.last_hit = datetime.now() - timedelta(seconds=2)
+        self.player.spell_last_used["1"] = datetime.now() - timedelta(seconds=3)
         on_player_hit(
             "player", "wolf", self.players, self.socket, "1", self.monsters, "monster"
         )
@@ -222,6 +222,46 @@ class TestSocketGameplay(unittest.TestCase):
         self.assertIsNotNone(self.monster.dead_at)
         event_names = [e[0] for e in self.socket.events]
         self.assertIn("monster_dead", event_names)
+
+    def test_range_validation_and_independent_ability_cooldowns(self):
+        self.monster.position = {"x": 12.0, "y": 0.0, "z": 0.0}
+        # Basic Strike (range 6) is out of range at distance 12
+        on_player_hit(
+            "player", "wolf", self.players, self.socket, "1", self.monsters, "monster", spell_id="1"
+        )
+        self.assertEqual(self.monster.hp, 4)
+        self.assertEqual(
+            self.socket.targeted_events[-1],
+            ("ability_failed", {"spell_id": "1", "reason": "out_of_range"}, {"to": "alice"}),
+        )
+
+        # Arcane Bolt (range 18) succeeds at distance 12
+        on_player_hit(
+            "player", "wolf", self.players, self.socket, "1", self.monsters, "monster", spell_id="2"
+        )
+        self.assertEqual(self.monster.hp, 1)
+
+        # Casting Arcane Bolt again immediately fails with on_cooldown
+        on_player_hit(
+            "player", "wolf", self.players, self.socket, "1", self.monsters, "monster", spell_id="2"
+        )
+        self.assertEqual(
+            self.socket.targeted_events[-1],
+            ("ability_failed", {"spell_id": "2", "reason": "on_cooldown"}, {"to": "alice"}),
+        )
+
+    def test_mend_heals_self_and_provoke_adds_high_threat(self):
+        self.player.hp = 5
+        on_player_hit(
+            "player", "wolf", self.players, self.socket, "1", self.monsters, "monster", spell_id="3"
+        )
+        self.assertEqual(self.player.hp, 9)
+
+        on_player_hit(
+            "player", "wolf", self.players, self.socket, "1", self.monsters, "monster", spell_id="4"
+        )
+        self.assertEqual(self.monster.threats[1][0], 6)
+        self.assertEqual(self.monster.hp, 3)
 
     def test_monster_attack_uses_monster_attack_and_emits_player_dead(self):
         self.player.hp = 5

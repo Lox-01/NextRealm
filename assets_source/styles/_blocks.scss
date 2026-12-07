@@ -160,13 +160,158 @@
   }
 }
 
-#spellone {
+#target-frame {
   position: absolute;
-  z-index: 1000;
-  bottom: 0;
-  width: 160px;
-  height: 160px;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 220px;
+  padding: 8px 12px;
+  background: rgba(44, 28, 15, 0.9);
+  border: 2px solid #8a6428;
+  border-radius: 6px;
+  color: #f3dfb8;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
   pointer-events: auto;
+  text-align: left;
+
+  .target-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  #target-name {
+    font-weight: 700;
+    font-size: 14px;
+    flex: 1;
+  }
+
+  #target-type {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: rgba(138, 100, 40, 0.35);
+    border: 1px solid #8a6428;
+  }
+
+  #target-clear {
+    background: transparent;
+    border: 1px solid rgba(243, 223, 184, 0.35);
+    border-radius: 3px;
+    color: #f3dfb8;
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 1px 5px;
+  }
+
+  .target-hp-bar {
+    width: 100%;
+    height: 10px;
+    background: #3f1313;
+    border: 1px solid #8a6428;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  #target-hp-fill {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #b91c1c 0%, #dc2626 100%);
+    transition: width 0.12s ease-out;
+  }
+
+  #target-hp-text {
+    margin-top: 4px;
+    font-size: 11px;
+    text-align: right;
+    color: #e7cfa1;
+  }
+}
+
+#hud-feedback {
+  position: absolute;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  background: rgba(92, 20, 20, 0.92);
+  border: 1.5px solid #d9a441;
+  border-radius: 4px;
+  color: #fef3c7;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+#hotbar {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  background: rgba(44, 28, 15, 0.88);
+  border: 2px solid #8a6428;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+
+  .hotbar-slot {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #3b2614 0%, #24160a 100%);
+    border: 1.5px solid #8a6428;
+    border-radius: 4px;
+    color: #f3dfb8;
+    font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+    cursor: pointer;
+
+    img {
+      width: 34px;
+      height: 34px;
+      object-fit: cover;
+      border-radius: 3px;
+    }
+
+    .slot-icon {
+      font-size: 22px;
+      line-height: 34px;
+    }
+
+    .slot-key {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #fbbf24;
+    }
+
+    .slot-name {
+      font-size: 10px;
+      margin-top: 2px;
+      letter-spacing: 0.02em;
+    }
+
+    &:hover {
+      border-color: #fbbf24;
+    }
+  }
 }
 
 #death-message {

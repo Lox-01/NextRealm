@@ -6,6 +6,8 @@ export interface DamageTarget {
     cube: THREE.Object3D | null;
 }
 
+export type FloatingNumberKind = 'damage' | 'heal';
+
 export class DamageNumber {
     scene: THREE.Scene;
     player: DamageTarget;
@@ -13,12 +15,17 @@ export class DamageNumber {
     element: HTMLDivElement;
     css2dObject: CSS2DObject;
 
-    constructor(scene: THREE.Scene, player: DamageTarget, damage: number) {
+    constructor(
+        scene: THREE.Scene,
+        player: DamageTarget,
+        damage: number,
+        kind: FloatingNumberKind = 'damage'
+    ) {
         this.scene = scene;
         this.player = player;
         this.damage = damage;
         this.element = document.createElement('div');
-        this.element.textContent = damage.toString();
+        this.element.textContent = kind === 'heal' ? `+${damage}` : damage.toString();
         this.element.style.position = 'absolute';
         this.element.style.top = '0px';
         this.element.style.left = '0px';
@@ -27,7 +34,7 @@ export class DamageNumber {
             ? 1 / (1 + 0.07 * tri(selfCube.position, player.cube.position)) * 30
             : 24;
         this.element.style.fontSize = `${fontSize}px`;
-        this.element.style.color = 'red';
+        this.element.style.color = kind === 'heal' ? '#22c55e' : 'red';
         this.element.style.fontWeight = 'bold';
         this.element.style.opacity = damage < 0 ? '0' : '1';
         this.css2dObject = new CSS2DObject(this.element);

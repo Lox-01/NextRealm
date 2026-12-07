@@ -63,8 +63,23 @@ describe('scriptPage', () => {
       <div id="chat"></div>
       <input type="text" id="chatInput" />
       <div id="ui">
+        <div id="target-frame" class="nodisp">
+          <div class="target-header">
+            <span id="target-name"></span>
+            <span id="target-type"></span>
+            <button type="button" id="target-clear">×</button>
+          </div>
+          <div class="target-hp-bar"><div id="target-hp-fill"></div></div>
+          <div id="target-hp-text"></div>
+        </div>
+        <div id="hud-feedback" class="nodisp"></div>
         <div id="minimap"></div>
-        <img id="spellone" src="/static/catpic.png" />
+        <div id="hotbar">
+          <button type="button" id="spellone" data-spell="1"></button>
+          <button type="button" id="spelltwo" data-spell="2"></button>
+          <button type="button" id="spellthree" data-spell="3"></button>
+          <button type="button" id="spellfour" data-spell="4"></button>
+        </div>
       </div>
     `;
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
@@ -200,5 +215,55 @@ describe('scriptPage', () => {
     spell.classList.add('dark');
     socketHandlers['spell_ready'](['1', '1']);
     expect(spell.classList.contains('dark')).toBe(false);
+  });
+
+  it('casts hotbar Mend, handles ability_failed feedback, and updates heal numbers', async () => {
+    scriptPage();
+
+    socketHandlers['render_players']({
+      1: {
+        id: '1',
+        name: 'alice',
+        hp: 6,
+        totalhp: 10,
+        pos: { x: 0, y: 0, z: 0 },
+        rot: { xr: 0, yr: 0, zr: 0 },
+        modelpath: '/static/models/player.glb',
+      },
+    });
+    await playersCubes['1'].ready;
+
+    // Click Mend (spell 3) without a target -> heals self
+    const mendBtn = document.getElementById('spellthree') as HTMLButtonElement;
+    mendBtn.click();
+    expect(mockEmit).toHaveBeenCalledWith('player_hit', ['1', '1', 'player', '3']);
+    expect(mendBtn.classList.contains('dark')).toBe(true);
+
+    // Clicking Strike (spell 1) with no target shows feedback
+    (document.getElementById('spellone') as HTMLButtonElement).click();
+    const feedback = document.getElementById('hud-feedback')!;
+    expect(feedback.textContent).toBe('Select a target first');
+    expect(feedback.classList.contains('nodisp')).toBe(false);
+
+    // Server ability_failed restores slot and displays message
+    const boltBtn = document.getElementById('spelltwo')!;
+    boltBtn.classList.add('dark');
+    socketHandlers['ability_failed']({ spell_id: '2', reason: 'out_of_range' });
+    expect(boltBtn.classList.contains('dark')).toBe(false);
+    expect(feedback.textContent).toBe('Out of range');
+
+    // Healing HP delta updates player HP cleanly
+    socketHandlers['render_players']({
+      1: {
+        id: '1',
+        name: 'alice',
+        hp: 10,
+        totalhp: 10,
+        pos: { x: 0, y: 0, z: 0 },
+        rot: { xr: 0, yr: 0, zr: 0 },
+        modelpath: '/static/models/player.glb',
+      },
+    });
+    expect(playersCubes['1'].hp).toBe(10);
   });
 });

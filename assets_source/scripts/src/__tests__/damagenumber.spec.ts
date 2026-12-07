@@ -51,4 +51,10 @@ describe('DamageNumber', () => {
     const damageNumber = new DamageNumber(mockScene, mockPlayer, 5);
     expect(damageNumber.element.style.fontSize).toBe('24px');
   });
+
+  it('renders heal numbers in green with a leading plus sign', () => {
+    const healNumber = new DamageNumber(mockScene, mockPlayer, 4, 'heal');
+    expect(healNumber.element.textContent).toBe('+4');
+    expect(healNumber.element.style.color).toBe('rgb(34, 197, 94)');
+  });
 });

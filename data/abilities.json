@@ -1,0 +1,42 @@
+{
+  "1": {
+    "name": "Basic Strike",
+    "type": "damage",
+    "power": 2,
+    "threat": 2,
+    "range": 6,
+    "cooldown": 1.5,
+    "requires_target": true,
+    "allow_self": false
+  },
+  "2": {
+    "name": "Arcane Bolt",
+    "type": "damage",
+    "power": 3,
+    "threat": 3,
+    "range": 18,
+    "cooldown": 3,
+    "requires_target": true,
+    "allow_self": false
+  },
+  "3": {
+    "name": "Mend",
+    "type": "heal",
+    "power": 4,
+    "threat": 0,
+    "range": 15,
+    "cooldown": 5,
+    "requires_target": false,
+    "allow_self": true
+  },
+  "4": {
+    "name": "Provoke",
+    "type": "damage",
+    "power": 1,
+    "threat": 6,
+    "range": 14,
+    "cooldown": 4,
+    "requires_target": true,
+    "allow_self": false
+  }
+}

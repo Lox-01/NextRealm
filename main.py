@@ -203,8 +203,11 @@ def debug(data):
 
 @socketio.on("player_hit")
 def player_hit(ids):
+    spell_id = str(ids[3]) if len(ids) > 3 else "1"
     with state_lock:
-        on_player_hit("player", ids[0], players, socketio, ids[1], monsters, ids[2])
+        on_player_hit(
+            "player", ids[0], players, socketio, ids[1], monsters, ids[2], spell_id=spell_id
+        )
 
 
 @socketio.on("respawn")

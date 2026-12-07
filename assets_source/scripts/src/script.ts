@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { io } from "socket.io-client";
 
-import { DamageNumber } from "./damagenumber";
+import { DamageNumber, FloatingNumberKind } from "./damagenumber";
 import { Minimap, MinimapEntity } from "./minimap";
 import { PlayerCube, SocketPlayer } from "./player";
 import { MonsterCube, SocketMonster } from "./monster";
@@ -80,7 +80,7 @@ export function scriptPage() {
             .flatMap((cube) => {
                 const meshes: THREE.Mesh[] = [];
                 cube.traverse((child: THREE.Object3D) => {
-                    if (child instanceof THREE.Mesh) {
+                    if (child instanceof THREE.Mesh && !child.userData.isSelectionRing) {
                         meshes.push(child);
                     }
                 });
@@ -106,16 +106,86 @@ export function scriptPage() {
         }
     });
 
-    window.addEventListener("mouseup", (event) => {
-        if ((event.target as Element | null)?.closest("#minimap, #ui button")) {
+    const selectionRing = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.15, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide })
+    );
+    selectionRing.rotation.x = -Math.PI / 2;
+    selectionRing.position.y = -0.45;
+    selectionRing.userData.isSelectionRing = true;
+
+    const targetFrame = document.getElementById("target-frame");
+    const targetNameEl = document.getElementById("target-name");
+    const targetTypeEl = document.getElementById("target-type");
+    const targetHpFill = document.getElementById("target-hp-fill");
+    const targetHpText = document.getElementById("target-hp-text");
+    const targetClearBtn = document.getElementById("target-clear");
+    const feedbackEl = document.getElementById("hud-feedback");
+    let feedbackTimer: number | undefined;
+
+    function showFeedback(message: string): void {
+        if (!feedbackEl) return;
+        feedbackEl.textContent = message;
+        feedbackEl.classList.remove("nodisp");
+        if (feedbackTimer !== undefined) {
+            window.clearTimeout(feedbackTimer);
+        }
+        feedbackTimer = window.setTimeout(() => {
+            feedbackEl.classList.add("nodisp");
+            feedbackTimer = undefined;
+        }, 1800);
+    }
+
+    function updateTargetHud(): void {
+        if (!targetFrame) return;
+        if (!selected || !selected.isalive) {
+            targetFrame.classList.add("nodisp");
+            selectionRing.parent?.remove(selectionRing);
             return;
         }
-        selected = hovered;
+        targetFrame.classList.remove("nodisp");
+        if (targetNameEl) {
+            targetNameEl.textContent = selected.name;
+        }
+        if (targetTypeEl) {
+            targetTypeEl.textContent = selected.type;
+        }
+        const pct = selected.totalhp > 0 ? Math.max(0, (selected.hp / selected.totalhp) * 100) : 0;
+        if (targetHpFill) {
+            targetHpFill.style.width = `${pct}%`;
+        }
+        if (targetHpText) {
+            targetHpText.textContent = `${selected.hp} / ${selected.totalhp}`;
+        }
+        if (selected.cube && selectionRing.parent !== selected.cube) {
+            selected.cube.add(selectionRing);
+        }
+    }
+
+    function setSelected(target: PlayerCube | MonsterCube | null): void {
+        selected = target;
+        updateTargetHud();
+    }
+
+    targetClearBtn?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        setSelected(null);
     });
 
-    function spawnDamageNumber(target: PlayerCube | MonsterCube, amount: number): void {
+    window.addEventListener("mouseup", (event) => {
+        if ((event.target as Element | null)?.closest("#minimap, #hotbar, #target-frame, #ui button")) {
+            return;
+        }
+        setSelected(hovered);
+    });
+
+    function spawnDamageNumber(
+        target: PlayerCube | MonsterCube,
+        amount: number,
+        kind: FloatingNumberKind = "damage"
+    ): void {
         if (amount <= 0 || !target.cube) return;
-        const damageNumber = new DamageNumber(scene, target, amount);
+        const damageNumber = new DamageNumber(scene, target, amount, kind);
         const intervalId = window.setInterval(() => {
             if (!damageNumber.update()) {
                 window.clearInterval(intervalId);
@@ -136,10 +206,14 @@ export function scriptPage() {
                     data.modelpath
                 );
             } else {
+                const prevHp = playersCubes[id].hp;
+                const wasAlive = playersCubes[id].isalive;
                 playersCubes[id].updatePosition(data.pos);
                 playersCubes[id].updateRotation(data.rot);
-                if (data.hp < playersCubes[id].hp) {
-                    spawnDamageNumber(playersCubes[id], playersCubes[id].hp - data.hp);
+                if (data.hp < prevHp) {
+                    spawnDamageNumber(playersCubes[id], prevHp - data.hp, "damage");
+                } else if (data.hp > prevHp && wasAlive) {
+                    spawnDamageNumber(playersCubes[id], data.hp - prevHp, "heal");
                 }
                 playersCubes[id].updateHp(data.hp);
             }
@@ -151,6 +225,9 @@ export function scriptPage() {
         }
         for (const [id, cube] of Object.entries(playersCubes)) {
             if (!players[id]) {
+                if (selected === cube) {
+                    setSelected(null);
+                }
                 cube.cleanup();
                 if (cube.cube) {
                     scene.remove(cube.cube);
@@ -158,6 +235,7 @@ export function scriptPage() {
                 delete playersCubes[id];
             }
         }
+        updateTargetHud();
     });
 
     socket.on("monster_position_update", (mon: SocketMonster) => {
@@ -178,7 +256,7 @@ export function scriptPage() {
             }
         }
         if (selected && selected.id == key) {
-            selected = null;
+            setSelected(null);
         }
     });
 
@@ -188,7 +266,7 @@ export function scriptPage() {
             monstersCubes[key].handleDeath();
         }
         if (selected && selected.id == key) {
-            selected = null;
+            setSelected(null);
         }
     });
     socket.on("render_monsters", (mons: Record<string, SocketMonster>) => {
@@ -221,6 +299,7 @@ export function scriptPage() {
                 }
             }
         }
+        updateTargetHud();
     });
 
     function escapeHTML(str: string): string {
@@ -312,6 +391,54 @@ export function scriptPage() {
         }
     });
 
+    socket.on("ability_failed", (payload: { spell_id: string; reason: string }) => {
+        const reasonMessages: Record<string, string> = {
+            out_of_range: "Out of range",
+            on_cooldown: "Ability on cooldown",
+            invalid_target: "Invalid target",
+            unknown_ability: "Unknown ability",
+        };
+        showFeedback(reasonMessages[payload.reason] ?? "Ability failed");
+        const spellKey = String(payload.spell_id);
+        if (payload.reason !== "on_cooldown" && spellKey in spellcools) {
+            spellcools[spellKey] = true;
+            document
+                .getElementById(`spell${spellconversion[spellKey]}`)
+                ?.classList.remove("dark");
+        }
+    });
+
+    function castAbility(spellKey: string): void {
+        if (!spellcools[spellKey]) {
+            showFeedback("Ability on cooldown");
+            return;
+        }
+        if (spellKey === "3") {
+            const targetId = selected && selected.type === "player" ? selected.id : my_id;
+            socket.emit("player_hit", [targetId, my_id, "player", spellKey]);
+            spellcools[spellKey] = false;
+            document.getElementById(`spell${spellconversion[spellKey]}`)?.classList.add("dark");
+            return;
+        }
+        if (!selected || selected.id == my_id) {
+            showFeedback("Select a target first");
+            return;
+        }
+        socket.emit("player_hit", [selected.id, my_id, selected.type, spellKey]);
+        spellcools[spellKey] = false;
+        document.getElementById(`spell${spellconversion[spellKey]}`)?.classList.add("dark");
+    }
+
+    document.querySelectorAll<HTMLElement>("#hotbar [data-spell]").forEach((button) => {
+        button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const spellKey = button.dataset.spell;
+            if (spellKey) {
+                castAbility(spellKey);
+            }
+        });
+    });
+
     window.addEventListener("beforeunload", function (_e) {
         socket.emit("offline", [my_id, localStorage.getItem("client_id")]);
     });
@@ -387,6 +514,9 @@ export function scriptPage() {
                     }
                 }
             }
+            if (selected?.cube && selectionRing.parent !== selected.cube) {
+                selected.cube.add(selectionRing);
+            }
             minimap?.render(
                 player.cube.position.x,
                 player.cube.position.z,
@@ -432,12 +562,11 @@ export function scriptPage() {
                 }
             }
         }
-        if (event.key === "1" && !chatopen) {
-            if (spellcools["1"] == true && selected && selected.id != my_id) {
-                socket.emit("player_hit", [selected.id, my_id, selected.type]);
-                spellcools["1"] = false;
-                document.getElementById("spellone")?.classList.add("dark");
-            }
+        if (!chatopen && event.key === "Escape") {
+            setSelected(null);
+        }
+        if (!chatopen && ["1", "2", "3", "4"].includes(event.key)) {
+            castAbility(event.key);
         }
     });
 
