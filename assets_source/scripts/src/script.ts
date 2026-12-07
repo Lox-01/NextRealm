@@ -3,6 +3,7 @@ import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { io } from "socket.io-client";
 
 import { DamageNumber } from "./damagenumber";
+import { Minimap, MinimapEntity } from "./minimap";
 import { PlayerCube, SocketPlayer } from "./player";
 import { MonsterCube, SocketMonster } from "./monster";
 import { tri } from "./shared";
@@ -51,6 +52,7 @@ export function scriptPage() {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
+    const minimap = document.getElementById("minimap") ? new Minimap("minimap") : null;
 
     window.addEventListener("mousemove", (event) => {
         pointer.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -89,7 +91,10 @@ export function scriptPage() {
         }
     });
 
-    window.addEventListener("mouseup", (_event) => {
+    window.addEventListener("mouseup", (event) => {
+        if ((event.target as Element | null)?.closest("#minimap, #ui button")) {
+            return;
+        }
         selected = hovered;
     });
 
@@ -309,9 +314,20 @@ export function scriptPage() {
                 player.cube.position.z - Math.cos(player.cube.rotation.y) * 4;
             camera.position.y = player.cube.position.y + 1.7;
             camera.lookAt(player.cube.position);
+            const minimapEntities: MinimapEntity[] = [];
             for (const oplayer of Object.values(playersCubes)) {
                 if (oplayer.cube) {
                     oplayer.updateLabel(tri(player.cube.position, oplayer.cube.position));
+                    if (oplayer.id !== my_id) {
+                        minimapEntities.push({
+                            id: `player:${oplayer.id}`,
+                            kind: "player",
+                            x: oplayer.cube.position.x,
+                            z: oplayer.cube.position.z,
+                            alive: oplayer.isalive,
+                            selected: selected === oplayer,
+                        });
+                    }
                 }
             }
             if (monstersCubes != null) {
@@ -345,9 +361,23 @@ export function scriptPage() {
                                 omonster.lerpTargetR = null;
                             }
                         }
+                        minimapEntities.push({
+                            id: `monster:${omonster.id}`,
+                            kind: "monster",
+                            x: omonster.cube.position.x,
+                            z: omonster.cube.position.z,
+                            alive: omonster.isalive,
+                            selected: selected === omonster,
+                        });
                     }
                 }
             }
+            minimap?.render(
+                player.cube.position.x,
+                player.cube.position.z,
+                player.cube.rotation.y,
+                minimapEntities
+            );
         }
         renderer.render(scene, camera);
         labelRenderer.render(scene, camera);

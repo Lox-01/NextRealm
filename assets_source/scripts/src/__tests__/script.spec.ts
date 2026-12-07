@@ -62,9 +62,13 @@ describe('scriptPage', () => {
       <canvas id="gamecanvas"></canvas>
       <div id="chat"></div>
       <input type="text" id="chatInput" />
-      <div id="ui"><img id="spellone" src="/static/catpic.png" /></div>
+      <div id="ui">
+        <div id="minimap"></div>
+        <img id="spellone" src="/static/catpic.png" />
+      </div>
     `;
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
   afterEach(() => {
@@ -122,6 +126,42 @@ describe('scriptPage', () => {
     socketHandlers['render_players']({});
     expect(playersCubes['1']).toBeUndefined();
     vi.useRealTimers();
+  });
+
+  it('mounts the minimap HUD and updates coordinates on render', async () => {
+    let rafCallback: FrameRequestCallback | undefined;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      if (!rafCallback) rafCallback = cb;
+      return 1;
+    });
+
+    scriptPage();
+    expect(document.querySelector('#minimap .minimap-canvas')).not.toBeNull();
+
+    socketHandlers['render_players']({
+      1: {
+        id: '1',
+        name: 'alice',
+        hp: 10,
+        totalhp: 10,
+        pos: { x: 7, y: 0, z: -3 },
+        rot: { xr: 0, yr: 0, zr: 0 },
+        modelpath: '/static/models/player.glb',
+      },
+      2: {
+        id: '2',
+        name: 'bob',
+        hp: 10,
+        totalhp: 10,
+        pos: { x: 12, y: 0, z: 4 },
+        rot: { xr: 0, yr: 0, zr: 0 },
+        modelpath: '/static/models/player.glb',
+      },
+    });
+    await Promise.all([playersCubes['1'].ready, playersCubes['2'].ready]);
+
+    rafCallback?.(16);
+    expect(document.querySelector('.minimap-coords')?.textContent).toBe('7, -3');
   });
 
   it('sends chat messages on Enter, updates monster threats, and clears spell cooldown on spell_ready', async () => {
