@@ -135,6 +135,26 @@ class TestFlaskRoutesAndLoop(unittest.TestCase):
         monster.threats = {1: [5, 100.0], 2: [5, 100.0]}
         self.assertEqual(main.max_threat(monster), 2)
 
+    def test_socketio_connect_requires_session_cookie(self):
+        unauth_socket = main.socketio.test_client(main.app, flask_test_client=self.client)
+        self.assertFalse(unauth_socket.is_connected())
+
+        with patch.object(main, "USERS_FILE", self.users_path), patch(
+            "main.on_connect"
+        ) as mock_on_connect:
+            self.client.post(
+                "/login",
+                data={"username": "existing", "client_id": "cid-11"},
+                follow_redirects=False,
+            )
+            auth_socket = main.socketio.test_client(
+                main.app, flask_test_client=self.client
+            )
+            self.assertTrue(auth_socket.is_connected())
+            mock_on_connect.assert_called_once()
+            self.assertEqual(mock_on_connect.call_args[0][1], 0)
+            auth_socket.disconnect()
+
 
 if __name__ == "__main__":
     unittest.main()

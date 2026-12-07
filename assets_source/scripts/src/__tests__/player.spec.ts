@@ -46,31 +46,31 @@ describe('PlayerCube', () => {
     expect(player.name).toBe(mockName);
     expect(player.modelpath).toBe(mockModel);
     expect(player.cube).not.toBeNull();
-    expect(player.cube.position.x).toBe(1);
-    expect(player.cube.position.y).toBe(2);
-    expect(player.cube.position.z).toBe(3);
+    expect(player.cube!.position.x).toBe(1);
+    expect(player.cube!.position.y).toBe(2);
+    expect(player.cube!.position.z).toBe(3);
   });
 
   it('should create a label and health bar attached to the cube', () => {
     expect(player.label).toBeInstanceOf(CSS2DObject);
     expect(player.label?.element.textContent).toBe(mockName);
     expect(player.hpbar).toBeInstanceOf(CSS2DObject);
-    expect(player.cube.children).toContain(player.label);
-    expect(player.cube.children).toContain(player.hpbar);
+    expect(player.cube!.children).toContain(player.label);
+    expect(player.cube!.children).toContain(player.hpbar);
   });
 
   it('should update position and rotation', () => {
     const newPosition = { x: 4, y: 5, z: 6 };
     player.updatePosition(newPosition);
-    expect(player.cube.position.x).toBe(4);
-    expect(player.cube.position.y).toBe(5);
-    expect(player.cube.position.z).toBe(6);
+    expect(player.cube!.position.x).toBe(4);
+    expect(player.cube!.position.y).toBe(5);
+    expect(player.cube!.position.z).toBe(6);
 
     const newRotation = { xr: Math.PI, yr: Math.PI / 2, zr: 0 };
     player.updateRotation(newRotation);
-    expect(player.cube.rotation.x).toBeCloseTo(Math.PI);
-    expect(player.cube.rotation.y).toBeCloseTo(Math.PI / 2);
-    expect(player.cube.rotation.z).toBeCloseTo(0);
+    expect(player.cube!.rotation.x).toBeCloseTo(Math.PI);
+    expect(player.cube!.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(player.cube!.rotation.z).toBeCloseTo(0);
   });
 
   it('should update HP and reflect it on the health bar', () => {
@@ -113,8 +113,8 @@ describe('PlayerCube', () => {
     parentNodeMock.appendChild(player.label!.element);
     parentNodeMock.appendChild(player.hpbar!.element);
     player.cleanup();
-    expect(player.cube.children).not.toContain(player.label);
-    expect(player.cube.children).not.toContain(player.hpbar);
+    expect(player.cube!.children).not.toContain(player.label);
+    expect(player.cube!.children).not.toContain(player.hpbar);
     expect(parentNodeMock.contains(player.label!.element)).toBe(false);
     expect(parentNodeMock.contains(player.hpbar!.element)).toBe(false);
   });

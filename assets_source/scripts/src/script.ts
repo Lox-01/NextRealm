@@ -16,9 +16,9 @@ export function scriptPage() {
     globalThis.my_username = (
         document.getElementById("session_username") as HTMLInputElement
     ).value;
-    let selected;
-    let hovered;
-    const socket = io({ query: { player_id: my_id } });
+    let selected: PlayerCube | MonsterCube | null = null;
+    let hovered: PlayerCube | MonsterCube | null = null;
+    const socket = io();
     const scene = new THREE.Scene();
     globalThis.scene = scene;
     const ambientLight = new THREE.AmbientLight(0xffffff, 3);
@@ -62,9 +62,9 @@ export function scriptPage() {
             .filter((cube) => cube !== null && cube !== undefined)
             .flatMap((cube) => {
                 const meshes: THREE.Mesh[] = [];
-                cube.traverse((child) => {
-                    if (child.isMesh) {
-                        meshes.push(child as THREE.Mesh);
+                cube.traverse((child: THREE.Object3D) => {
+                    if (child instanceof THREE.Mesh) {
+                        meshes.push(child);
                     }
                 });
                 return meshes;
@@ -89,15 +89,8 @@ export function scriptPage() {
         }
     });
 
-    window.addEventListener("mouseup", (event) => {
+    window.addEventListener("mouseup", (_event) => {
         selected = hovered;
-    });
-
-    socket.on("update_threat", (data) => {
-        const monster = monstersCubes[data.monsterid];
-        if (monster) {
-            monster.threats = data.threats;
-        }
     });
 
     function spawnDamageNumber(target: PlayerCube | MonsterCube, amount: number): void {
@@ -110,7 +103,7 @@ export function scriptPage() {
         }, 250);
     }
 
-    socket.on("render_players", (players: { [id: number]: SocketPlayer }) => {
+    socket.on("render_players", (players: Record<string, SocketPlayer>) => {
         for (const [id, data] of Object.entries(players)) {
             if (!playersCubes[id]) {
                 playersCubes[id] = new PlayerCube(
@@ -147,7 +140,7 @@ export function scriptPage() {
         }
     });
 
-    socket.on("monster_position_update", (mon) => {
+    socket.on("monster_position_update", (mon: SocketMonster) => {
         if (monstersCubes[mon.id]) {
             if (monstersCubes[mon.id].isalive == true) {
                 monstersCubes[mon.id].startLerp(mon.pos, mon.rot);
@@ -156,27 +149,29 @@ export function scriptPage() {
             }
         }
     });
-    socket.on("player_dead", (player) => {
-        if (playersCubes[player.id]) {
-            playersCubes[player.id].handleDeath();
-            if (player.id == my_id) {
-                playersCubes[player.id].showDeathMessage(socket);
+    socket.on("player_dead", (deadPlayer: { id: string | number }) => {
+        const key = String(deadPlayer.id);
+        if (playersCubes[key]) {
+            playersCubes[key].handleDeath();
+            if (key == my_id) {
+                playersCubes[key].showDeathMessage(socket);
             }
         }
-        if (selected && selected.id == player.id) {
+        if (selected && selected.id == key) {
             selected = null;
         }
     });
 
-    socket.on("monster_dead", (monster) => {
-        if (monstersCubes[monster.id]) {
-            monstersCubes[monster.id].handleDeath();
+    socket.on("monster_dead", (deadMonster: { id: string | number }) => {
+        const key = String(deadMonster.id);
+        if (monstersCubes[key]) {
+            monstersCubes[key].handleDeath();
         }
-        if (selected && selected.id == monster.id) {
+        if (selected && selected.id == key) {
             selected = null;
         }
     });
-    socket.on("render_monsters", (mons: { [id: number]: SocketMonster }) => {
+    socket.on("render_monsters", (mons: Record<string, SocketMonster>) => {
         for (const [id, data] of Object.entries(mons)) {
             if (!monstersCubes[id]) {
                 monstersCubes[id] = new MonsterCube(
@@ -194,7 +189,9 @@ export function scriptPage() {
                     data.speed,
                     data.modelpath
                 );
+                monstersCubes[id].threats = data.threats ?? {};
             } else {
+                monstersCubes[id].threats = data.threats ?? {};
                 if (monstersCubes[id].isalive) {
                     monstersCubes[id].startLerp(data.pos, data.rot);
                     if (data.hp < monstersCubes[id].hp) {
@@ -206,13 +203,13 @@ export function scriptPage() {
         }
     });
 
-    function escapeHTML(str) {
+    function escapeHTML(str: string): string {
         const div = document.createElement("div");
         div.textContent = str;
         return div.innerHTML;
     }
 
-    function formatMessage(vals, p) {
+    function formatMessage(vals: string[], p: boolean): string {
         const sanitizedMessage = escapeHTML(vals[0]);
         const sanitizedSender = escapeHTML(vals[1]);
         if (!p) {
@@ -260,7 +257,7 @@ export function scriptPage() {
             appendChatElement(messageElement);
         }
     });
-    let spellconversion = {
+    let spellconversion: Record<string, string> = {
         "1": "one",
         "2": "two",
         "3": "three",
@@ -272,7 +269,7 @@ export function scriptPage() {
         "9": "nine",
         "10": "ten",
     };
-    let spellcools = {
+    let spellcools: Record<string, boolean> = {
         "1": true,
         "2": true,
         "3": true,
@@ -284,11 +281,12 @@ export function scriptPage() {
         "9": true,
         "10": true,
     };
-    socket.on("spell_ready", (info) => {
-        if (info[0] == my_id) {
-            spellcools[`${info[1]}`] = true;
+    socket.on("spell_ready", (info: [string | number, string | number]) => {
+        if (String(info[0]) == my_id) {
+            const spellKey = String(info[1]);
+            spellcools[spellKey] = true;
             const spellElement = document.getElementById(
-                `spell${spellconversion[`${info[1]}`]}`
+                `spell${spellconversion[spellKey]}`
             );
             spellElement?.classList.remove("dark");
         }
@@ -325,6 +323,7 @@ export function scriptPage() {
                         if (
                             omonster.lerpStart &&
                             omonster.lerpTarget &&
+                            omonster.lerpTargetR &&
                             omonster.lerpStartTime !== undefined &&
                             omonster.lerpDuration !== undefined
                         ) {

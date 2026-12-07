@@ -62,8 +62,8 @@ describe('MonsterCube', () => {
     expect(monster.followrange).toBe(mockFollowRange);
     expect(monster.speed).toBe(mockSpeed);
     expect(monster.modelpath).toBe(mockModel);
-    expect(monster.cube.position.x).toBe(2);
-    expect(monster.cube.position.z).toBe(3);
+    expect(monster.cube!.position.x).toBe(2);
+    expect(monster.cube!.position.z).toBe(3);
   });
 
   it('should create a label and health bar', () => {
@@ -75,15 +75,15 @@ describe('MonsterCube', () => {
   it('should update position and rotation', () => {
     const newPosition = { x: 1, y: 2, z: 3 };
     monster.updatePosition(newPosition);
-    expect(monster.cube.position.x).toBe(1);
-    expect(monster.cube.position.y).toBe(2);
-    expect(monster.cube.position.z).toBe(3);
+    expect(monster.cube!.position.x).toBe(1);
+    expect(monster.cube!.position.y).toBe(2);
+    expect(monster.cube!.position.z).toBe(3);
 
     const newRotation = { xr: Math.PI, yr: Math.PI / 2, zr: 0 };
     monster.updateRotation(newRotation);
-    expect(monster.cube.rotation.x).toBeCloseTo(Math.PI);
-    expect(monster.cube.rotation.y).toBeCloseTo(Math.PI / 2);
-    expect(monster.cube.rotation.z).toBeCloseTo(0);
+    expect(monster.cube!.rotation.x).toBeCloseTo(Math.PI);
+    expect(monster.cube!.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(monster.cube!.rotation.z).toBeCloseTo(0);
   });
 
   it('should update HP and reflect it on the health bar', () => {
@@ -95,7 +95,7 @@ describe('MonsterCube', () => {
 
   it('should configure lerp targets and support death/respawn', () => {
     monster.startLerp({ x: 10, y: 0, z: 10 }, { xr: 0, yr: 1, zr: 0 });
-    expect(monster.lerpTarget.x).toBe(10);
+    expect(monster.lerpTarget!.x).toBe(10);
     expect(monster.lerpDuration).toBe(100);
 
     monster.handleDeath();

@@ -49,6 +49,7 @@ vi.mock('three/examples/jsm/renderers/CSS2DRenderer.js', async () => {
   };
 });
 
+import { io } from 'socket.io-client';
 import { scriptPage } from '../script';
 
 describe('scriptPage', () => {
@@ -123,14 +124,37 @@ describe('scriptPage', () => {
     vi.useRealTimers();
   });
 
-  it('sends chat messages on Enter and clears spell cooldown on spell_ready', () => {
+  it('sends chat messages on Enter, updates monster threats, and clears spell cooldown on spell_ready', async () => {
     scriptPage();
+    expect(io).toHaveBeenCalledWith();
     const input = document.getElementById('chatInput') as HTMLInputElement;
 
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     input.value = 'hello world';
     window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
     expect(mockEmit).toHaveBeenCalledWith('new_msg', ['hello world', 'alice']);
+
+    socketHandlers['render_monsters']({
+      wolf: {
+        id: 'wolf',
+        name: 'wolf',
+        hp: 10,
+        totalhp: 10,
+        attack: 2,
+        arange: 6,
+        cooldown: 1,
+        origin: { x: 10, y: 0, z: 20 },
+        pos: { x: 10, y: 0, z: 20 },
+        rot: { xr: 0, yr: 0, zr: 0 },
+        aggrorange: 20,
+        followrange: 40,
+        speed: 0.1,
+        modelpath: '/static/models/wolf.glb',
+        threats: { '1': [4, 1000] },
+      },
+    });
+    await monstersCubes['wolf'].ready;
+    expect(monstersCubes['wolf'].threats).toEqual({ '1': [4, 1000] });
 
     const spell = document.getElementById('spellone')!;
     spell.classList.add('dark');

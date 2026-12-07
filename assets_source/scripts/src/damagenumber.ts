@@ -1,14 +1,19 @@
+import * as THREE from 'three';
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { tri } from './shared';
 
+export interface DamageTarget {
+    cube: THREE.Object3D | null;
+}
+
 export class DamageNumber {
-    scene: any;
-    player: any;
+    scene: THREE.Scene;
+    player: DamageTarget;
     damage: number;
     element: HTMLDivElement;
-    css2dObject: any;
+    css2dObject: CSS2DObject;
 
-    constructor(scene: any, player: any, damage: number) {
+    constructor(scene: THREE.Scene, player: DamageTarget, damage: number) {
         this.scene = scene;
         this.player = player;
         this.damage = damage;

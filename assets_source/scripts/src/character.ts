@@ -20,7 +20,7 @@ export abstract class CharacterCube {
     name: string;
     hp: number;
     totalhp: number;
-    cube: THREE.Mesh | null | any;
+    cube: THREE.Group | null;
     label: CSS2DObject | null;
     hpbar: CSS2DObject | null;
     isalive: boolean;
@@ -212,14 +212,14 @@ export abstract class CharacterCube {
                 this.cube.remove(this.hpbar);
             }
             if (typeof this.cube.traverse === "function") {
-                this.cube.traverse((child: any) => {
-                    if (child.geometry?.dispose) {
-                        child.geometry.dispose();
-                    }
-                    if (Array.isArray(child.material)) {
-                        child.material.forEach((material: any) => material?.dispose?.());
-                    } else if (child.material?.dispose) {
-                        child.material.dispose();
+                this.cube.traverse((child: THREE.Object3D) => {
+                    if (child instanceof THREE.Mesh) {
+                        child.geometry?.dispose();
+                        if (Array.isArray(child.material)) {
+                            child.material.forEach((material: THREE.Material) => material?.dispose());
+                        } else if (child.material) {
+                            child.material.dispose();
+                        }
                     }
                 });
             }

@@ -164,16 +164,17 @@ def game():
 
 @socketio.on("connect")
 def connect():
-    player_id = request.args.get("player_id")
+    player_id = session.get("id")
+    if player_id is None:
+        return False
     with state_lock:
-        on_connect(socketio, player_id, players, monsters)
-        if player_id is not None:
-            try:
-                pid = int(player_id)
-                if pid in players:
-                    join_room(players[pid].name)
-            except (TypeError, ValueError):
-                pass
+        try:
+            pid = int(player_id)
+        except (TypeError, ValueError):
+            return False
+        on_connect(socketio, pid, players, monsters)
+        if pid in players:
+            join_room(players[pid].name)
 
 
 @socketio.on("offline")

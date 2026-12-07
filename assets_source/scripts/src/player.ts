@@ -10,6 +10,10 @@ export interface SocketPlayer {
 	modelpath: string;
 }
 
+export interface RespawnEmitter {
+	emit(event: string, ...args: unknown[]): void;
+}
+
 export class PlayerCube extends CharacterCube {
 	constructor(
 		id: string,
@@ -25,7 +29,7 @@ export class PlayerCube extends CharacterCube {
 		this.updateRotation(rotation);
 	}
 
-	showDeathMessage(socket): void {
+	showDeathMessage(socket: RespawnEmitter): void {
 		let existingDeathMessage = document.getElementById("death-message");
 		if (existingDeathMessage) {
 			existingDeathMessage.remove();

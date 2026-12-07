@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Position, Rotation, CharacterCube } from "./character";
 
+export type ThreatMap = Record<string, [number, number]>;
+
 export interface SocketMonster {
     name: string;
     hp: number;
@@ -16,21 +18,22 @@ export interface SocketMonster {
     speed: number;
     id: string;
     modelpath: string;
+    threats?: ThreatMap;
 }
 
 export class MonsterCube extends CharacterCube {
-    attack: any;
-    arange: any;
-    cooldown: any;
-    origin: any;
-    aggrorange: any;
-    followrange: any;
-    speed: any;
-    threats: {};
-    lerpStart: any;
-    lerpStartR: any;
-    lerpTarget: any;
-    lerpTargetR: any;
+    attack: number;
+    arange: number;
+    cooldown: number;
+    origin: Position;
+    aggrorange: number;
+    followrange: number;
+    speed: number;
+    threats: ThreatMap;
+    lerpStart: THREE.Vector3 | null = null;
+    lerpStartR: THREE.Quaternion | null = null;
+    lerpTarget: THREE.Vector3 | null = null;
+    lerpTargetR: THREE.Quaternion | null = null;
     lerpStartTime: number | undefined;
     lerpDuration: number | undefined;
     constructor(
@@ -41,8 +44,8 @@ export class MonsterCube extends CharacterCube {
         attack: number,
         arange: number,
         cooldown: number,
-        origin,
-        rotation,
+        origin: Position,
+        rotation: Rotation,
         aggrorange: number,
         followrange: number,
         speed: number,
@@ -61,7 +64,7 @@ export class MonsterCube extends CharacterCube {
         this.threats = {};
     }
 
-    startLerp(targetPos, targetRot) {
+    startLerp(targetPos: Position, targetRot: Rotation): void {
         if (this.cube) {
             this.lerpStart = this.cube.position.clone();
             this.lerpTarget = new THREE.Vector3(targetPos.x, targetPos.y, targetPos.z);
@@ -76,11 +79,13 @@ export class MonsterCube extends CharacterCube {
         super.handleDeath();
         this.lerpStart = null;
         this.lerpTarget = null;
+        this.lerpStartR = null;
+        this.lerpTargetR = null;
         this.lerpStartTime = undefined;
         this.lerpDuration = undefined;
     }
 
-    respawn(mon: Record<string, any>): void {
+    respawn(mon: Pick<SocketMonster, "pos" | "rot" | "hp">): void {
         if (this.cube && this.hpbar && this.label) {
             this.updatePosition(mon.pos);
             this.updateRotation(mon.rot);
