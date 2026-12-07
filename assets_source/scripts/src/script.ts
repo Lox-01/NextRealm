@@ -534,32 +534,33 @@ export function scriptPage() {
         }
     });
 
-    let chatobj = document.getElementById("chat");
-    let enterInput = document.getElementById("chatInput");
+    const chatobj = document.getElementById("chat");
+    const enterInput = document.getElementById("chatInput") as HTMLInputElement | null;
     let chatopen = false;
+
+    function setChatOpen(open: boolean): void {
+        chatopen = open;
+        if (enterInput) {
+            enterInput.style.zIndex = "102";
+            enterInput.style.opacity = open ? "1" : "0.78";
+            if (open) {
+                enterInput.focus();
+            } else {
+                enterInput.value = "";
+                enterInput.blur();
+            }
+        }
+        chatobj?.classList.toggle("chat-open", open);
+    }
+
     window.addEventListener("keyup", (event) => {
         pressed = pressed.filter((key) => key !== event.key);
         if (event.key === "Enter") {
             if (chatopen) {
                 sendMessage();
-                chatopen = false;
-                if (enterInput) {
-                    enterInput.style.zIndex = "99";
-                    enterInput.style.opacity = "0";
-                }
-                if (chatobj) {
-                    chatobj.style.opacity = "0.5";
-                }
+                setChatOpen(false);
             } else {
-                chatopen = true;
-                if (enterInput) {
-                    enterInput.style.zIndex = "101";
-                    enterInput.style.opacity = "1";
-                    enterInput.focus();
-                }
-                if (chatobj) {
-                    chatobj.style.opacity = "1";
-                }
+                setChatOpen(true);
             }
         }
         if (!chatopen && event.key === "Escape") {
@@ -571,6 +572,11 @@ export function scriptPage() {
     });
 
     if (enterInput) {
+        enterInput.addEventListener("focus", () => {
+            if (!chatopen) {
+                setChatOpen(true);
+            }
+        });
         enterInput.addEventListener("blur", (_event) => {
             if (chatopen && enterInput) {
                 enterInput.focus();
@@ -580,27 +586,19 @@ export function scriptPage() {
 
     window.addEventListener("click", (event) => {
         if (chatopen) {
-            const clicked = event.target as HTMLElement;
-            if (clicked && clicked.id !== "chat" && clicked.id !== "chatInput") {
-                chatopen = false;
-                if (enterInput) {
-                    (enterInput as HTMLInputElement).value = "";
-                    enterInput.style.zIndex = "99";
-                    enterInput.style.opacity = "0";
-                }
-                if (chatobj) {
-                    chatobj.style.opacity = "0.5";
-                }
+            const clicked = event.target as HTMLElement | null;
+            if (clicked && !clicked.closest("#chat, #chatInput")) {
+                setChatOpen(false);
             }
         }
     });
 
     function sendMessage() {
         if (enterInput) {
-            const message = (enterInput as HTMLInputElement).value.trim();
+            const message = enterInput.value.trim();
             if (message) {
                 socket.emit("new_msg", [message, my_username]);
-                (enterInput as HTMLInputElement).value = "";
+                enterInput.value = "";
             }
         }
     }

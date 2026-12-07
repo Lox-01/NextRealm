@@ -11,14 +11,18 @@ body {
 }
 
 .dark {
-  filter: brightness(50%);
+  filter: brightness(42%) saturate(65%);
 }
 
 .label {
-  color: #fff;
-  font-family: sans-serif;
-  padding: 2px;
-  background: rgba(0, 0, 0, 0.6);
+  color: #f6ead2;
+  font-family: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  font-weight: 700;
+  padding: 2px 6px;
+  background: transparent;
+  text-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.95),
+    0 0 2px rgba(0, 0, 0, 0.95);
   z-index: 1000;
   display: block;
 }
